@@ -12,14 +12,10 @@
   gz_topic_name: "/cmd_vel"
   ros_type_name: "geometry_msgs/msg/Twist"
   gz_type_name: "gz.msgs.Twist"
-  direction: BIDIRECTIONAL  # BIDIRECTIONAL or ROS_TO_GZ
+  # ROS_TO_GZ : rien ne publie cmd_vel cote Gazebo ; en BIDIRECTIONAL, un echo
+  # gz -> ROS pouvait relancer le watchdog de diffdrive_safety.
+  direction: ROS_TO_GZ  # BIDIRECTIONAL or ROS_TO_GZ
 
-
-- ros_topic_name: "clock"
-  gz_topic_name: "/clock"
-  ros_type_name: "rosgraph_msgs/msg/Clock"
-  gz_type_name: "gz.msgs.Clock"
-  direction: GZ_TO_ROS  # BIDIRECTIONAL or ROS_TO_GZ
 
 
 - ros_topic_name: "/odom"
@@ -46,25 +42,34 @@
   gz_type_name:  "gz.msgs.NavSat"
   direction: GZ_TO_ROS
 
-# gz topic published by Sensors plugin (Camera)
+# rgbd_camera topics (type="rgbd_camera", <topic>camera</topic>)
 - ros_topic_name: "camera/camera_info"
   gz_topic_name: "camera/camera_info"
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
 
-
-# depth camera topics
-- topic_name: "depth_camera/camera_info"
-  ros_type_name: "sensor_msgs/msg/CameraInfo"
-  gz_type_name: "gz.msgs.CameraInfo"
-  direction: GZ_TO_ROS
-
-# Nuage de points
-- topic_name: "depth_camera/points"
+# Nuage de points de la camera RGBD (~7 Mo par message) : aucun noeud du projet ne
+# s'y abonne (RTAB-Map utilise l'image et la profondeur). En mode lazy, le bridge ne
+# s'abonne cote Gazebo et ne convertit que lorsqu'un abonne ROS existe (ex. RViz) ;
+# auparavant ~35-47 Mo/s etaient convertis en permanence pour rien.
+- ros_topic_name: "camera/points"
+  gz_topic_name: "camera/points"
   ros_type_name: "sensor_msgs/msg/PointCloud2"
   gz_type_name: "gz.msgs.PointCloudPacked"
   direction: GZ_TO_ROS
+  lazy: true
+
+# Image de profondeur de la camera RGBD (32FC1, ~1,2 Mo par message) : utilisee
+# seulement par la cartographie RTAB-Map RGBD (mapping_rgbd.launch.py). Bridgee ici
+# plutot que par image_bridge (qui ne gere pas le mode lazy) : convertie uniquement
+# lorsqu'un abonne ROS existe. Format identique a celui d'image_bridge.
+- ros_topic_name: "camera/depth_image"
+  gz_topic_name: "camera/depth_image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
 
 - ros_topic_name: "imu/data"
   gz_topic_name: "imu"
@@ -80,6 +85,9 @@
   direction: GZ_TO_ROS
 
 # gz topic published by JointState plugin
+# NB : aucun plugin gz JointStatePublisher n'est declare dans les xacro, cette
+# entree ne recoit donc rien. /joint_states vient du joint_state_broadcaster
+# (ros2_control) ou de joint_state_publisher (robot mini), cf. view.launch.py.
 - ros_topic_name: "joint_states"
   gz_topic_name: "joint_states"
   ros_type_name: "sensor_msgs/msg/JointState"

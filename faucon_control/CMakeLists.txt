@@ -30,6 +30,7 @@ install(
   PROGRAMS
   script/control_2ws.py
   script/control_4ws.py
+  script/diffdrive_safety.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

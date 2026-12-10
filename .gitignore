@@ -4,3 +4,20 @@ log/
 .vscode/
 __pycache__/
 *.pyc
+
+# Enregistrements rosbag (plusieurs Go) : a ne jamais committer
+*.mcap
+*.db3
+
+# Sauvegardes locales de fichiers xacro
+*.xacro.p
+
+# Cache pytest
+.pytest_cache/
+
+# Tests et couverture (tests/run_tests.sh)
+.coverage
+.coverage.*
+coverage_html/
+coverage.xml
+test-results/

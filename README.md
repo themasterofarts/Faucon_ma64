@@ -41,11 +41,13 @@ Le projet sert à la fois de **plateforme de recherche**, de **base d’expérim
 ---
 ### 🆕 Nouveautés récentes
 
-- **Script de lancement complet (`launch_full.sh`)** : lance automatiquement la base et la navigation en un seul commande, avec build, synchronisation et arrêt propre.
+- **Cartographie 3D fusionnée LiDAR + RGBD (`faucon_perception`)** : deux modes RTAB-Map disponibles — LiDAR seul (ICP) et fusion LiDAR + caméra profondeur (visual+ICP). Le nuage LiDAR passe par `lidar_calibrator` (RANSAC sol) avant d’être injecté dans RTAB-Map.
+- **Caméra RGBD unifiée** : passage au type `rgbd_camera` Gazebo, pipeline image corrigé (`/camera/image`, `/camera/depth_image`). Un seul bridge `/clock` actif (suppression du doublon qui provoquait des sauts TF).
+- **Stabilité Nav2 améliorée** : `transform_tolerance` porté à 0.5 s dans le controller et les deux costmaps. EKF avec `smooth_lagged_data` pour absorber les données hors-ordre.
+- **Script de lancement complet (`launch_full.sh`)** : lance automatiquement la base et la navigation en une seule commande, avec build, synchronisation et arrêt propre.
 - **IHM web ROS2 intégrée (`faucon_ihm`)** : dashboard React (GPS, IMU, caméra, télémétrie, contrôle manuel) désormais inclus dans le workspace et lancé automatiquement avec la simulation principale.
 - **Support Mapviz/OpenStreetMap (`faucon_localisation`)** : ajout d’un lancement dédié pour visualiser la position GNSS sur carte.
 - **Mode mini robot amélioré** : argument `use_mini` pris en charge dans le script de lancement global et dans le launch principal (adaptation du modèle/contrôle).
-- **Mises à jour capteurs mini** : ajustements caméra/GPS et plugin odométrie pour une simulation plus cohérente en configuration mini.
 
 ---
 
@@ -114,6 +116,40 @@ sudo chmod +x ./faucon/launch_full.sh
 
 ---
 
+#### Options de lancement (`launch_base.sh` et `launch_full.sh`)
+
+| Option | Défaut | Effet |
+|---|---|---|
+| `use_mini=true` | `false` | Robot mini (DiffDrive) |
+| `headless=false` | `true` | Affiche l'interface Gazebo. Par défaut Gazebo tourne **sans interface** (capteurs toujours simulés), ce qui économise ~2 cœurs et ~0,9 Go ; RViz ou l'IHM servent à visualiser. |
+| `use_lidar_calibrator=true` | `false` | Lance `lidar_calibrator` (`/cloud_calib_out`), **requis par la cartographie RTAB-Map et la détection de rangs** |
+| `ihm_lan=true` | `false` | IHM accessible depuis le réseau (voir plus bas) |
+
+```bash
+./faucon/launch_full.sh headless=false                 # avec l'interface Gazebo
+./faucon/launch_full.sh use_lidar_calibrator=true      # avant une cartographie
+```
+
+---
+
+#### **3. Cartographie RTAB-Map** (optionnel, après `launch_full.sh use_lidar_calibrator=true`)
+
+> La cartographie utilise `/cloud_calib_out`, publié par `lidar_calibrator`, qui n'est plus
+> lancé par défaut : lancer la base avec `use_lidar_calibrator=true`.
+
+```bash
+# LiDAR seul
+ros2 launch faucon_perception mapping_3d.launch.py
+
+# LiDAR + caméra RGBD (fusion visuelle + ICP)
+ros2 launch faucon_perception mapping_rgbd.launch.py
+
+# reprendre une session existante
+ros2 launch faucon_perception mapping_rgbd.launch.py fresh_start:=false open_viz:=true
+```
+
+---
+
 #### Lancer Mapviz (visualisation GPS)
 ```bash
 ros2 launch faucon_localisation mapviz.launch.py
@@ -124,11 +160,50 @@ ros2 launch faucon_localisation mapviz.launch.py
 ros2 launch faucon_ihm ihm_launch.py
 ```
 
+#### Accès à l'IHM depuis un autre appareil (tablette…)
+Par défaut, l'IHM, rosbridge et la caméra n'écoutent **qu'en local** (`http://localhost:3000`).
+rosbridge n'a **pas d'authentification** : l'ouvrir au réseau permet à tout appareil du réseau
+de piloter le robot. Pour l'activer explicitement :
+```bash
+./faucon/launch_full.sh ihm_lan=true          # ou launch_base.sh ihm_lan=true
+ros2 launch faucon_ihm ihm_launch.py ihm_lan:=true
+```
+puis ouvrir `http://<IP-robot>:3000`. À n'utiliser que sur un réseau dédié au robot
+(point d'accès isolé ou VPN).
+
 #### Pilotage en manuel
 ```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard
+# remap vers l'entree teleop de twist_mux (prioritaire sur Nav2)
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=cmd_vel_teleop
 ```
+
+> Les commandes de vitesse passent par `twist_mux` : Nav2 publie sur `/cmd_vel_nav2` (priorité 10),
+> la téléopération (IHM, clavier) sur `/cmd_vel_teleop` (priorité 100). `twist_mux` publie le résultat sur `/cmd_vel`.
+> Ne publiez pas directement sur `/cmd_vel` : cela contournerait l'arbitrage.
+
+#### Lancement via Docker (optionnel)
+Pour essayer Faucon sans installer ROS 2, Gazebo ni Nav2 (Linux, Docker avec Compose v2) :
+```bash
+./docker/faucon_docker.sh full        # mêmes options que launch_full.sh, IHM sur http://127.0.0.1:3000
+```
+Deux images (pile ROS, IHM web) ; détails dans [docker/README.md](docker/README.md).
+L'installation native ci-dessus reste la voie principale pour développer.
 ---
+
+### Tests
+
+Les tests se lancent en local comme dans la CI, depuis la racine du dépôt :
+
+```bash
+source /opt/ros/jazzy/setup.bash && source install/setup.bash   # après colcon build
+./tests/run_tests.sh              # unitaires + intégration + rapport de couverture
+./tests/run_tests.sh unit         # tests unitaires seuls (rapides)
+./tests/run_tests.sh integration  # tests d'intégration seuls
+```
+
+- **Tests unitaires** (`*/test/`) : logique pure (cinématique 4WS, générateur de trajectoires, validation de mission, URDF, utilitaires).
+- **Tests d'intégration** (`tests/integration/`) : vrais nœuds ROS 2, **sans Gazebo**. Ils couvrent la chaîne de sécurité (`twist_mux` + `control_4ws` / `diffdrive_safety` : priorités, délai de sécurité, arrêt d'urgence) et le cycle de vie d'une mission (`mission_manager` + `datum_manager`, avec Nav2 et navsat_transform factices). Ils utilisent un domaine ROS dédié et une découverte limitée à la machine : aucune interférence avec une simulation en cours.
+- **Couverture** : rapport HTML dans `coverage_html/index.html`. En CI, le tableau de couverture apparaît dans le résumé du job « Coverage report », et le rapport complet est disponible en artefact.
 
 ### Contribuer au projet
 
@@ -164,6 +239,18 @@ Des réunions de coordination sont organisées régulièrement pour planifier le
 
 
 ---
+
+### Licences
+
+Le projet est distribué sous licence **MIT**, avec les exceptions suivantes :
+
+| Paquet | Licence | Remarque |
+|---|---|---|
+| `faucon_base_desc`, `faucon_control`, `faucon_drone`, `faucon_ihm`, `faucon_navigation`, `faucon_perception`, `Faucon_Orchestration` | MIT | |
+| `faucon_localisation` | Apache-2.0 | Contient du code contribué sous Apache-2.0 ; un passage en MIT nécessite l'accord de ses contributeurs. |
+| `virtual_maize_field` | GPLv3 | Projet externe embarqué (Field Robot Event). Sa licence s'applique à ce paquet et à toute redistribution qui l'inclut. |
+
+La licence de chaque paquet fait foi dans son `package.xml` (et son fichier `LICENSE` lorsqu'il existe).
 
 ### Remerciements
 
