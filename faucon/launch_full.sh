@@ -30,7 +30,7 @@ if [[ "$use_mini" != "true" && "$use_mini" != "false" ]]; then
 fi
 
 echo "Compilation (colcon build)…"
-colcon build --base-paths . faucon_drone/axiom-fc/sim/axiom_ros_bridge \
+colcon build --base-paths . \
     --symlink-install --event-handlers console_direct+ --parallel-workers "$(nproc)"
 echo "Build terminé."
 
