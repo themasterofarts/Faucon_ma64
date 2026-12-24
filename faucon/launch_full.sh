@@ -30,27 +30,37 @@ if [[ "$use_mini" != "true" && "$use_mini" != "false" ]]; then
 fi
 
 echo "Compilation (colcon build)…"
-colcon build --symlink-install --event-handlers console_direct+ --parallel-workers "$(nproc)"
+colcon build --base-paths . faucon_drone/axiom-fc/sim/axiom_ros_bridge \
+    --symlink-install --event-handlers console_direct+ --parallel-workers "$(nproc)"
 echo "Build terminé."
 
 source "${WS_DIR}/install/setup.bash"
+
+# Gazebo doit hériter du chemin des modèles d'Axiom avant que le serveur ne démarre.
+AXIOM_GAZEBO_MODELS="${WS_DIR}/faucon_drone/axiom-fc/sim/models/gazebo"
+if [[ ! -d "${AXIOM_GAZEBO_MODELS}/x500" ]]; then
+    echo "Erreur : modèles Gazebo Axiom introuvables dans ${AXIOM_GAZEBO_MODELS}"
+    exit 1
+fi
+export GZ_SIM_RESOURCE_PATH="${AXIOM_GAZEBO_MODELS}${GZ_SIM_RESOURCE_PATH:+:${GZ_SIM_RESOURCE_PATH}}"
 
 # Lancement de la base en arrière-plan
 echo "Lancement base : ros2 launch faucon_base_desc view.launch.py use_sim_time:=true use_mini:=${use_mini}"
 ros2 launch faucon_base_desc view.launch.py use_sim_time:=true use_mini:="${use_mini}" &
 BASE_PID=$!
 
-echo "Attente du démarrage de la base (5s)…"
-sleep 5
+echo "Lancement des ponts ROS du drone Axiom"
+ros2 launch faucon_drone axiom_sil.launch.py &
+DRONE_PID=$!
 
 # Lancement de la navigation
 echo "Lancement navigation : ros2 launch faucon_navigation faucon_nav.launch.py use_sim_time:=true"
 ros2 launch faucon_navigation faucon_nav.launch.py use_sim_time:=true &
 NAV_PID=$!
 
-echo "Faucon complet lancé (base PID=${BASE_PID}, nav PID=${NAV_PID})"
-echo "Ctrl+C pour arrêter les deux processus."
+echo "Faucon complet lancé (base PID=${BASE_PID}, drone PID=${DRONE_PID}, nav PID=${NAV_PID})"
+echo "Ctrl+C pour arrêter les processus."
 
-trap "echo 'Arrêt en cours…'; kill ${BASE_PID} ${NAV_PID} 2>/dev/null; wait" SIGINT SIGTERM
+trap "echo 'Arrêt en cours…'; kill ${BASE_PID} ${DRONE_PID} ${NAV_PID} 2>/dev/null; wait" SIGINT SIGTERM
 
-wait ${BASE_PID} ${NAV_PID}
+wait ${BASE_PID} ${DRONE_PID} ${NAV_PID}

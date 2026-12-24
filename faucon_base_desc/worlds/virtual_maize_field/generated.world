@@ -32,6 +32,14 @@
     filename="gz-sim-imu-system"
     name="gz::sim::systems::Imu"/>
 
+    <plugin
+      filename="gz-sim-air-pressure-system"
+      name="gz::sim::systems::AirPressure"/>
+
+    <plugin
+      filename="gz-sim-magnetometer-system"
+      name="gz::sim::systems::Magnetometer"/>
+
     <!-- Processes the NavSat sensor -->
     <plugin
       filename="gz-sim-navsat-system"
@@ -47,6 +55,11 @@
       <heading_deg>0</heading_deg>
     </spherical_coordinates>
 
+    <include>
+      <uri>model://x500</uri>
+      <name>x500</name>
+      <pose>-0.003 -4.539 2.29 0 0 0</pose>
+    </include>
 
     <light type="directional" name="sun">
       <!-- Disable shadows to avoid flickering on non-gpu pc, see: 

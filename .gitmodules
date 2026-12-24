@@ -1,0 +1,3 @@
+[submodule "faucon_drone/axiom-fc"]
+	path = faucon_drone/axiom-fc
+	url = https://github.com/thoukam/axiom-fc.git
